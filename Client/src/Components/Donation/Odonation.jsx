@@ -1,5 +1,4 @@
 import React, { useState } from "react";
-import axios from "axios";
 import {
   Box,
   Button,
@@ -15,184 +14,188 @@ import {
 } from "@mui/material";
 import { motion } from "framer-motion";
 import { CardElement, useStripe, useElements } from "@stripe/react-stripe-js";
+import { jwtDecode } from "jwt-decode";
+import axios from "axios";
 
 import "./Odonation.css";
+
 const Odonation = () => {
-  
-  
-  
-  
-    const baseurl = import.meta.env.VITE_API_BASE_URL;
+  const baseurl = import.meta.env.VITE_API_BASE_URL;
+
   const stripe = useStripe();
   const elements = useElements();
+
+  // Get logged-in user info from JWT token
+  const token = localStorage.getItem("token");
+  let user = null;
+  if (token) {
+    try {
+      user = jwtDecode(token);
+    } catch (err) {
+      console.error("Failed to decode token:", err);
+    }
+  }
+
   const [donation, setDonation] = useState({
     amount: "",
     customAmount: "",
-    name: "",
-    email: "",
     message: "",
   });
+
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState(null);
   const [success, setSuccess] = useState(null);
+  
+ 
 
+  /* ---------------- Input Handlers ---------------- */
   const handleChange = (e) =>
+    setDonation((prev) => ({ ...prev, [e.target.name]: e.target.value }));
+
+  const handleAmountChange = (e) =>
     setDonation((prev) => ({
       ...prev,
-      [e.target.name]: e.target.value,
+      amount: e.target.value,
+      customAmount: e.target.value === "custom" ? prev.customAmount : "",
     }));
 
-  const handleAmountChange = (e) => {
-    const value = e.target.value;
-    setDonation((prev) => ({
-      ...prev,
-      amount: value,
-      customAmount: value === "custom" ? prev.customAmount : "",
-    }));
-  };
-
+  /* ---------------- Form Submission ---------------- */
   const handleSubmit = async (e) => {
-  e.preventDefault();
-  setLoading(true);
-  setError(null);
-  setSuccess(null);
+    e.preventDefault();
+    setLoading(true);
+    setError(null);
+    setSuccess(null);
+    setStatus(null); // reset
 
-  if (!stripe || !elements) {
-    setError("Payment processing is not available. Please try again later.");
-    setLoading(false);
-    return;
-  }
+    if (!stripe || !elements) {
+      setError("Payment processing is unavailable. Try again shortly.");
+      setLoading(false);
+      return;
+    }
 
-  // ---- CHANGED: compute the raw amount from selected or custom field ----
-  const rawAmount =
-    donation.amount === "custom" ? donation.customAmount : donation.amount;
-  const numericAmount = parseFloat(rawAmount); // parse to number
+    const rawAmount =
+      donation.amount === "custom"
+        ? donation.customAmount
+        : donation.amount;
 
-  if (!rawAmount || isNaN(numericAmount) || numericAmount <= 0) {
-    setError("Please select or enter a valid donation amount.");
-    setLoading(false);
-    return;
-  }
-  // ---------------------------------------------------------------
+    const numericAmount = parseFloat(rawAmount);
 
-  // ---- CHANGED: convert dollars to cents (integer) for backend/Stripe ----
-  const amountInCents = Math.round(numericAmount * 100);
-  // --------------------------------------------------------------------
+    if (!numericAmount || numericAmount <= 0) {
+      setError("Please enter a valid donation amount.");
+      setLoading(false);
+      return;
+    }
 
-  try {
-    // ---- CHANGED: send the correct payload using amountInCents (not undefined `amount`) ----
-    
-    
-    
+    const amountInCents = Math.round(numericAmount * 100);
 
-    const response = await fetch(`${baseurl}/api/donations`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        amount: amountInCents, // integer cents expected by backend
+    try {
+      // Create payment intent
+      const response = await axios.post(`${baseurl}/api/donations`, {
+        amount: amountInCents,
         currency: "usd",
-        name: donation.name,
-        email: donation.email,
+        name: user?.username || "Anonymous",
+        email: user?.email || "anonymous@example.com",
         message: donation.message,
-      }),
-    });
-    // -------------------------------------------------------------------------------
-
-    if (!response.ok) {
-      const errBody = await response.json().catch(() => ({}));
-      throw new Error(errBody.error || "Failed to create payment intent");
-    }
-
-    const { clientSecret } = await response.json();
-
-    if (!clientSecret) {
-      throw new Error("Missing clientSecret from server response");
-    }
-
-    const result = await stripe.confirmCardPayment(clientSecret, {
-      payment_method: {
-        card: elements.getElement(CardElement),
-        billing_details: {
-          name: donation.name,
-          email: donation.email,
-        },
-      },
-    });
-
-    if (result.error) {
-      setError(result.error.message || "Payment failed");
-    } else if (result.paymentIntent && result.paymentIntent.status === "succeeded") {
-      setSuccess("Thank you for your donation!");
-      setDonation({
-        amount: "",
-        customAmount: "",
-        name: "",
-        email: "",
-        message: "",
       });
-      const card = elements.getElement(CardElement);
-      if (card && card.clear) card.clear();
-    } else {
-      setError("Payment was not completed. Please try again.");
+
+      const { clientSecret } = response.data;
+
+      // Confirm card payment
+      const result = await stripe.confirmCardPayment(clientSecret, {
+        payment_method: {
+          card: elements.getElement(CardElement),
+          billing_details: {
+            name: user?.username || "Anonymous",
+            email: user?.email || "anonymous@example.com",
+          },
+        },
+      });
+
+      if (result.error) {
+        setError(result.error.message);
+        setStatus("failed"); // ⬅️ ADDED
+      } else if (result.paymentIntent.status === "succeeded") {
+        const paymentIntentId = result.paymentIntent.id;
+
+        // ⬅️ UPDATE STATUS IN BACKEND
+        try {
+          const updateRes = await axios.post(
+            `${baseurl}/api/donations/update-status`,
+            { paymentIntentId }
+          );
+
+          setStatus(updateRes?.data?.donation?.status || "succeeded");
+        } catch (err) {
+          console.error("Failed to update donation status:", err);
+          setStatus("succeeded");
+        }
+
+        setSuccess("Thank you for your donation! ❤️");
+
+        setDonation({ amount: "", customAmount: "", message: "" });
+
+        const card = elements.getElement(CardElement);
+        if (card?.clear) card.clear();
+      }
+    } catch (err) {
+      setError(err.response?.data?.error || "Something went wrong.");
+      console.error(err);
+      setStatus("failed"); // ⬅️ ADDED
     }
-  } catch (err) {
-    setError(err.message || "An unexpected error occurred");
-    console.error(err);
-  } finally {
+
     setLoading(false);
-  }
-};
-
-
-  const heroVariants = {
-    hidden: { opacity: 0, y: 50 },
-    visible: { opacity: 1, y: 0, transition: { duration: 1 } },
   };
 
-  const buttonVariants = {
-    hover: { scale: 1.1, transition: { duration: 0.3 } },
-    tap: { scale: 0.9 },
+  /* ---------------- Animations ---------------- */
+  const fadeUp = {
+    hidden: { opacity: 0, y: 40 },
+    visible: { opacity: 1, y: 0, transition: { duration: 0.9 } },
   };
 
+  const buttonFx = { hover: { scale: 1.05 }, tap: { scale: 0.95 } };
+
+  /* ---------------- JSX ---------------- */
   return (
     <Box className="donation-container">
-      {/* Hero Section */}
-      <Box className="hero-section" py={10}>
-        <Container maxWidth="lg" style={{ textAlign: "center" }}>
-          <motion.div variants={heroVariants} initial="hidden" animate="visible">
-            <Typography variant="h2" className="hero-title" gutterBottom>
+      {/* HERO */}
+      <Box className="hero-section" py={12}>
+        <Container maxWidth="md" sx={{ textAlign: "center" }}>
+          <motion.div variants={fadeUp} initial="hidden" animate="visible">
+            <Typography variant="h2" className="hero-title">
               Support Our Mission
             </Typography>
-            <Typography variant="h5" className="hero-subtitle" gutterBottom>
-              Your donation helps us build sustainable communities and promote well-being.
+            <Typography variant="h6" className="hero-subtitle">
+              Your generosity helps us build stronger communities and uplift
+              lives.
             </Typography>
           </motion.div>
         </Container>
       </Box>
 
-      {/* Form Section */}
+      {/* DONATION FORM */}
       <Box className="form-section" py={8}>
-        <Container maxWidth="md">
+        <Container maxWidth="sm">
           <motion.div
-            initial={{ opacity: 0, y: 50 }}
-            whileInView={{ opacity: 1, y: 0 }}
-            transition={{ duration: 0.8 }}
+            variants={fadeUp}
+            initial="hidden"
+            whileInView="visible"
             viewport={{ once: true }}
           >
             <Box className="form-card">
               <Typography variant="h5" className="form-title" gutterBottom>
                 Make a Donation
               </Typography>
+
               {error && (
-                <Box sx={{ mb: 2 }}>
-                  <Alert severity="error">{error}</Alert>
-                </Box>
+                <Alert severity="error" sx={{ mb: 2 }}>{error}</Alert>
               )}
+
               {success && (
-                <Box sx={{ mb: 2 }}>
-                  <Alert severity="success">{success}</Alert>
-                </Box>
+                <Alert severity="success" sx={{ mb: 2 }}>{success}</Alert>
               )}
+
+              
+
               <form onSubmit={handleSubmit}>
                 <FormControl fullWidth margin="normal">
                   <InputLabel>Donation Amount</InputLabel>
@@ -200,10 +203,10 @@ const Odonation = () => {
                     name="amount"
                     value={donation.amount}
                     onChange={handleAmountChange}
-                    className="form-input"
                     required
+                    className="form-input"
                   >
-                    <MenuItem value="">Select an amount</MenuItem>
+                    <MenuItem value="">Choose an amount</MenuItem>
                     <MenuItem value="10">$10</MenuItem>
                     <MenuItem value="25">$25</MenuItem>
                     <MenuItem value="50">$50</MenuItem>
@@ -211,77 +214,59 @@ const Odonation = () => {
                     <MenuItem value="custom">Custom Amount</MenuItem>
                   </Select>
                 </FormControl>
+
                 {donation.amount === "custom" && (
                   <TextField
                     fullWidth
                     label="Custom Amount ($)"
                     name="customAmount"
+                    type="number"
                     value={donation.customAmount}
                     onChange={handleChange}
-                    margin="normal"
-                    type="number"
                     inputProps={{ min: 1, step: "0.01" }}
                     required
+                    margin="normal"
                     className="form-input"
                   />
                 )}
-                <TextField
-                  fullWidth
-                  label="Your Name"
-                  name="name"
-                  value={donation.name}
-                  onChange={handleChange}
-                  margin="normal"
-                  required
-                  className="form-input"
-                />
-                <TextField
-                  fullWidth
-                  label="Email"
-                  name="email"
-                  type="email"
-                  value={donation.email}
-                  onChange={handleChange}
-                  margin="normal"
-                  required
-                  className="form-input"
-                />
-                <Box sx={{ mt: 2, mb: 2 }}>
+
+                <Box sx={{ mt: 3 }}>
                   <CardElement
+                    className="stripe-card-input"
                     options={{
                       style: {
                         base: {
                           fontSize: "16px",
-                          color: "#374151",
                           fontFamily: "'Inter', sans-serif",
+                          color: "#374151",
                           "::placeholder": { color: "#9ca3af" },
                         },
-                        invalid: { color: "#b91c1c" },
+                        invalid: { color: "#dc2626" },
                       },
                     }}
-                    className="stripe-card-input"
                   />
                 </Box>
+
                 <TextField
                   fullWidth
                   label="Message (Optional)"
                   name="message"
-                  multiline
-                  rows={3}
                   value={donation.message}
                   onChange={handleChange}
+                  multiline
+                  rows={3}
                   margin="normal"
-                  className="form-input"
                 />
-                <Box sx={{ textAlign: "center", mt: 3 }}>
-                  <motion.div variants={buttonVariants} whileHover="hover" whileTap="tap">
+
+                <Box sx={{ textAlign: "center", mt: 4 }}>
+                  <motion.div variants={buttonFx} whileHover="hover" whileTap="tap">
                     <Button
                       type="submit"
                       variant="contained"
-                      disabled={loading || !stripe || !elements}
                       className="submit-button"
+                      disabled={loading || !stripe || !elements}
                     >
-                      {loading ? <CircularProgress size={24} /> : "Donate Now"}
+                      {loading ? <CircularProgress size={22} /> : "Donate Now"}
                     </Button>
                   </motion.div>
                 </Box>

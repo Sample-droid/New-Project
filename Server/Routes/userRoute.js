@@ -14,8 +14,7 @@ const generateToken = (user) => {
   return jwt.sign(payload, process.env.JWT_SECRET, options);
 };
 
-// Signup route
-router.post("/", async (req, res) => {
+router.post("/signup", async (req, res) => {
   try {
     await userModel(req.body).save();
     res.status(201).send({ message: "User added successfully" });
@@ -24,6 +23,7 @@ router.post("/", async (req, res) => {
     res.status(500).send({ message: "Something went wrong" });
   }
 });
+
 
 // Login route
 router.post("/login", async (req, res) => {

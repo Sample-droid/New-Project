@@ -330,6 +330,7 @@ const EventCreate = () => {
                     <>
                       <UploadIcon sx={{ fontSize: 50, color: "primary.main" }} />
                       <Typography variant="body1" mt={1}>
+                      
                         Click or Drag to Upload Event Image
                       </Typography>
                     </>
@@ -365,6 +366,7 @@ const EventCreate = () => {
         open={snackbar.open}
         autoHideDuration={3000}
         anchorOrigin={{ vertical: "bottom", horizontal: "center" }}
+        
         onClose={() => setSnackbar({ ...snackbar, open: false })}
       
       >
@@ -379,4 +381,5 @@ const EventCreate = () => {
     </Box>
   );
 };
+
 export default EventCreate;

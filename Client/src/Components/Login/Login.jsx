@@ -1,14 +1,24 @@
-import React, { useState } from 'react';
-import { Container, Paper, Box, Typography, TextField, Button, Link } from '@mui/material';
-import { Link as RouterLink, useNavigate } from 'react-router-dom';
-import axios from 'axios';
+import React, { useState } from "react";
+import {
+  Container,
+  Paper,
+  Box,
+  Typography,
+  TextField,
+  Button,
+  Link,
+} from "@mui/material";
+import { Link as RouterLink, useNavigate } from "react-router-dom";import { useAuth } from "../Context/AuthContext";
+
 
 const Login = () => {
-  const [credentials, setCredentials] = useState({ username: '', password: '' });
-  const [error, setError] = useState('');
-  const [loading, setLoading] = useState(false);
+  const [credentials, setCredentials] = useState({
+    username: "",
+    password: "",
+  });
+
   const navigate = useNavigate();
-  const baseurl = import.meta.env.VITE_API_BASE_URL || 'http://localhost:8000';
+  const { login, loading, error } = useAuth();
 
   const handleChange = (e) => {
     setCredentials((prev) => ({ ...prev, [e.target.name]: e.target.value }));
@@ -16,43 +26,11 @@ const Login = () => {
 
   const handleSubmit = async (e) => {
     e.preventDefault();
-    setError('');
-    setLoading(true);
 
-    try {
-      const payload = {
-        username: credentials.username,
-        password: credentials.password
-      };
+    const result = await login(credentials.username, credentials.password);
 
-      const res = await axios.post(`${baseurl}/api/login`, payload, {
-        headers: { 'Content-Type': 'application/json' },
-        timeout: 10000
-      });
-
-      // axios resolves non-2xx responses as rejections, so here res is a successful response
-      const data = res.data;
-
-      // Example: backend returns { success: true, token: '...', message: '...' }
-      if (data && data.success === false) {
-        throw new Error(data.message || 'Login failed');
-      }
-
-      // Optionally store token if returned
-      if (data && data.token) {
-        localStorage.setItem('token', data.token);
-      }
-
-      navigate('/home');
-    } catch (err) {
-      // err may be an AxiosError with response data
-      if (axios.isAxiosError(err) && err.response && err.response.data) {
-        setError(err.response.data.message || JSON.stringify(err.response.data));
-      } else {
-        setError(err.message || 'An error occurred');
-      }
-    } finally {
-      setLoading(false);
+    if (result.success) {
+      navigate("/home");
     }
   };
 
@@ -91,13 +69,19 @@ const Login = () => {
             </Typography>
           )}
 
-          <Button type="submit" variant="contained" fullWidth sx={{ mt: 2 }} disabled={loading}>
-            {loading ? 'Logging in…' : 'Login'}
+          <Button
+            type="submit"
+            variant="contained"
+            fullWidth
+            sx={{ mt: 2 }}
+            disabled={loading}
+          >
+            {loading ? "Logging in…" : "Login"}
           </Button>
         </Box>
 
         <Typography align="center" sx={{ mt: 2 }}>
-          Don’t have an account?{' '}
+          Don’t have an account?{" "}
           <Link component={RouterLink} to="/signup" underline="hover">
             Signup
           </Link>

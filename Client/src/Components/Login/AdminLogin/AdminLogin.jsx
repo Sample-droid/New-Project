@@ -13,14 +13,10 @@ import {
   Paper
 } from '@mui/material';
 import LockOutlinedIcon from '@mui/icons-material/LockOutlined';
-
 import './AdminLogin.css';
 
 export default function AdminLogin() {
-const baseurl = import.meta.env.VITE_API_BASE_URL || 'http://localhost:8000';
-
-
-
+  const baseurl = import.meta.env.VITE_API_BASE_URL || 'http://localhost:8000';
 
   const [form, setForm] = useState({
     username: '',
@@ -43,18 +39,18 @@ const baseurl = import.meta.env.VITE_API_BASE_URL || 'http://localhost:8000';
 
     try {
       const { data } = await axios.post(
-        '/api/admin/login',
+        `${baseurl}/api/admin/login`,      // <-- FIXED
         {
           username: form.username,
           password: form.password
         },
-        {
-          headers: { 'Content-Type': 'application/json' }
-        }
+        { headers: { 'Content-Type': 'application/json' } }
       );
 
-      // login successful
+      // Login success → store token + admin data
       const storage = form.remember ? localStorage : sessionStorage;
+
+      storage.setItem('adminToken', data.token);    // <-- TOKEN
       storage.setItem('adminUser', JSON.stringify(data.admin));
 
       window.location.href = '/admin/dashboard';
@@ -74,12 +70,7 @@ const baseurl = import.meta.env.VITE_API_BASE_URL || 'http://localhost:8000';
           <Typography component="h1" variant="h5">
             Admin Sign In
           </Typography>
-          <Box
-            component="form"
-            onSubmit={handleSubmit}
-            noValidate
-            sx={{ mt: 1 }}
-          >
+          <Box component="form" onSubmit={handleSubmit} noValidate sx={{ mt: 1 }}>
             <TextField
               margin="normal"
               required
@@ -118,12 +109,7 @@ const baseurl = import.meta.env.VITE_API_BASE_URL || 'http://localhost:8000';
             {error && (
               <Typography className="login-error">{error}</Typography>
             )}
-            <Button
-              type="submit"
-              fullWidth
-              variant="contained"
-              className="login-button"
-            >
+            <Button type="submit" fullWidth variant="contained" className="login-button">
               Sign In
             </Button>
             <Grid container justifyContent="flex-end" sx={{ mt: 2 }}>
@@ -137,6 +123,9 @@ const baseurl = import.meta.env.VITE_API_BASE_URL || 'http://localhost:8000';
         </Box>
       </Paper>
     </Container>
-  );
+  
+);
+
+
 
 }
