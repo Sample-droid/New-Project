@@ -1,4 +1,3 @@
-// Model/EventJoin.js
 const mongoose = require('mongoose');
 
 const EventJoinSchema = new mongoose.Schema({
@@ -21,9 +20,7 @@ const EventJoinSchema = new mongoose.Schema({
 // Prevent the same user from joining the same event twice
 EventJoinSchema.index({ user: 1, event: 1 }, { unique: true });
 
-// Optional: automatically add createdAt & updatedAt
+// Automatically add createdAt & updatedAt
 EventJoinSchema.set('timestamps', true);
-
-
 
 module.exports = mongoose.model('EventJoin', EventJoinSchema);

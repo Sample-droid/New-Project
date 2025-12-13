@@ -1,89 +1,77 @@
 import React, { useState, useEffect } from "react";
 import {
-  Box, Typography, Button, Stack, CircularProgress,
-  Dialog, DialogTitle, DialogContent, DialogActions,
-  TextField, FormControl, InputLabel, Select, MenuItem,
-  Table, TableBody, TableCell, TableContainer, TableHead, TableRow, Paper
+  Box,
+  Typography,
+  Button,
+  Stack,
+  CircularProgress,
+  Dialog,
+  DialogTitle,
+  DialogContent,
+  DialogActions,
+  TextField,
+  FormControl,
+  InputLabel,
+  Select,
+  MenuItem,
+  Table,
+  TableBody,
+  TableCell,
+  TableContainer,
+  TableHead,
+  TableRow,
+  Paper,
+  Chip,
+  Avatar,
+  Tabs,
+  Tab,
+  LinearProgress,
+  IconButton,
+  TablePagination
 } from "@mui/material";
-import { Edit as EditIcon, Delete as DeleteIcon, ExitToApp as ExitIcon, Info as InfoIcon } from "@mui/icons-material";
+
+import {
+  Edit as EditIcon,
+  Block as DisableIcon,
+  CheckCircle as EnableIcon,
+  ExitToApp as ExitIcon,
+  CloudUpload as CloudUploadIcon
+} from "@mui/icons-material";
+
 import { format } from "date-fns";
 import { useAuth } from "../Context/AuthContext";
 
-// -------------------- Reusable Events Table --------------------
-const EventsTable = ({ events, type, onEdit, onDelete, onLeave, onViewDetails }) => {
-  return (
-    <TableContainer component={Paper}>
-      <Table>
-        <TableHead>
-          <TableRow>
-            <TableCell>Event</TableCell>
-            <TableCell>Code</TableCell>
-            <TableCell>Date</TableCell>
-            <TableCell align="right">Actions</TableCell>
-          </TableRow>
-        </TableHead>
-        <TableBody>
-          {events.map((e) => (
-            <TableRow key={e._id}>
-              <TableCell sx={{ display: "flex", alignItems: "center", gap: 1 }}>
-                {e.image && (
-                  <img
-                    src={`http://localhost:8000/${e.image}`}
-                    alt={e.name}
-                    style={{ width: 50, height: 50, objectFit: "cover", borderRadius: 5 }}
-                  />
-                )}
-                {e.name}
-              </TableCell>
-              <TableCell>{e.code}</TableCell>
-              <TableCell>{new Date(e.date).toLocaleDateString()}</TableCell>
-              <TableCell align="right">
-                {type === "hosted" ? (
-                  <>
-                    <Button size="small" variant="outlined" startIcon={<EditIcon />} sx={{ mr: 1 }} onClick={() => onEdit(e)}>Edit</Button>
-                    <Button size="small" variant="outlined" color="error" startIcon={<DeleteIcon />} onClick={() => onDelete(e)}>Delete</Button>
-                  </>
-                ) : (
-                  <>
-                    <Button size="small" variant="outlined" startIcon={<InfoIcon />} sx={{ mr: 1 }} onClick={() => onViewDetails(e)}>View Details</Button>
-                    <Button size="small" variant="outlined" color="error" startIcon={<ExitIcon />} onClick={() => onLeave(e)}>Leave Event</Button>
-                  </>
-                )}
-              </TableCell>
-            </TableRow>
-          ))}
-        </TableBody>
-      </Table>
-    </TableContainer>
-  );
-};
-
-// -------------------- Main Component --------------------
 const EventHostPart = ({ userId, showSnackbar }) => {
   const { api } = useAuth();
+
   const [events, setEvents] = useState([]);
   const [joinedEvents, setJoinedEvents] = useState([]);
-  const [eventView, setEventView] = useState("hosted");
+  const [eventView, setEventView] = useState(0);
   const [loading, setLoading] = useState(false);
+  const [page, setPage] = useState(0);
+  const [rowsPerPage, setRowsPerPage] = useState(5);
 
   const [selectedEvent, setSelectedEvent] = useState(null);
   const [openEdit, setOpenEdit] = useState(false);
-  const [openDelete, setOpenDelete] = useState(false);
+  const [openDisable, setOpenDisable] = useState(false);
   const [openLeave, setOpenLeave] = useState(false);
-  const [openDetails, setOpenDetails] = useState(false);
 
-  const [editData, setEditData] = useState({ name: "", date: "", location: "", description: "", category: "" });
+  const [editData, setEditData] = useState({
+    name: "",
+    date: "",
+    location: "",
+    category: "",
+    description: ""
+  });
   const [editImage, setEditImage] = useState(null);
-  const [editImagePreview, setEditImagePreview] = useState(null);
 
-  // -------------------- Fetch Events --------------------
   const fetchHostedEvents = async () => {
     if (!userId) return;
     setLoading(true);
     try {
       const res = await api.get(`/api/events/user/${userId}`);
       setEvents(res.data.events || []);
-    } catch (err) {
+    } catch {
       showSnackbar("Error fetching hosted events", "error");
     } finally {
       setLoading(false);
@@ -96,7 +84,7 @@ const EventHostPart = ({ userId, showSnackbar }) => {
     try {
       const res = await api.get(`/api/joined/${userId}`);
       setJoinedEvents(res.data.joinedEvents || []);
-    } catch (err) {
+    } catch {
       showSnackbar("Error fetching joined events", "error");
     } finally {
       setLoading(false);
@@ -104,162 +92,215 @@ const EventHostPart = ({ userId, showSnackbar }) => {
   };
 
   useEffect(() => {
-    if (eventView === "hosted") fetchHostedEvents();
-    else fetchJoinedEvents();
+    eventView === 0 ? fetchHostedEvents() : fetchJoinedEvents();
+    setPage(0);
   }, [eventView, userId]);
 
-  const list = eventView === "hosted" ? events : joinedEvents.map(j => j.event).filter(Boolean);
+  const list = eventView === 0 ? events : joinedEvents.map(j => j.event).filter(Boolean);
+  const isHosted = eventView === 0;
+  const paginatedList = list.slice(page * rowsPerPage, page * rowsPerPage + rowsPerPage);
 
-  // -------------------- Edit Event --------------------
-  const handleEditOpen = (event) => {
-    setSelectedEvent(event);
+  const handleEditOpen = (e) => {
+    setSelectedEvent(e);
     setEditData({
-      name: event.name,
-      date: format(new Date(event.date), "yyyy-MM-dd"),
-      location: event.location,
-      description: event.description,
-      category: event.category
+      name: e.name,
+      date: format(new Date(e.date), "yyyy-MM-dd"),
+      location: e.location,
+      category: e.category,
+      description: e.description
     });
     setEditImage(null);
-    setEditImagePreview(event.image ? `http://localhost:8000/${event.image}` : null);
-    setOpenEdit(true); 
-  };
-
-  const handleEditChange = (e) => {
-    const { name, value } = e.target;
-    setEditData(prev => ({ ...prev, [name]: value }));
-  };
-
-  const handleEditImageChange = (e) => {
-    const file = e.target.files[0];
-    if (file) {
-      setEditImage(file);
-      setEditImagePreview(URL.createObjectURL(file));
-    }
+    setOpenEdit(true);
   };
 
   const handleEditSubmit = async () => {
     try {
-      const selDate = new Date(editData.date);
-      if (selDate < new Date().setHours(0,0,0,0)) {
-        showSnackbar("Event date cannot be in the past.", "error");
-        return;
-      }
-
       const formData = new FormData();
-      Object.entries(editData).forEach(([key, value]) => formData.append(key, value));
+      Object.entries(editData).forEach(([k, v]) => formData.append(k, v));
       if (editImage) formData.append("image", editImage);
 
-      await api.put(`/api/event/${selectedEvent._id}`, formData, {
-        headers: { "Content-Type": "multipart/form-data" },
-      });
-
-      showSnackbar("Event updated!", "success");
+      await api.put(`/api/event/${selectedEvent._id}`, formData);
+      showSnackbar("Event updated successfully", "success");
       setOpenEdit(false);
-      fetchHostedEvents();
+      if (eventView === 0) fetchHostedEvents();
     } catch {
       showSnackbar("Error updating event", "error");
     }
   };
 
-  // -------------------- Delete Event --------------------
-  const handleDeleteConfirm = async () => {
+  const handleToggleDisable = async () => {
     try {
-      await api.delete(`/api/event/${selectedEvent._id}`);
-      showSnackbar("Event deleted!", "success");
-      setOpenDelete(false);
-      fetchHostedEvents();
+      await api.patch(`/api/event/${selectedEvent._id}/disable`, { disable: !selectedEvent.isDisabled });
+      showSnackbar(selectedEvent.isDisabled ? "Event enabled" : "Event disabled", "info");
+      setOpenDisable(false);
+      if (eventView === 0) fetchHostedEvents();
     } catch {
-      showSnackbar("Error deleting event", "error");
+      showSnackbar("Error updating event status", "error");
     }
-  };
-
-  // -------------------- Leave Event --------------------
-  const confirmLeaveEvent = (event) => {
-    setSelectedEvent(event);
-    setOpenLeave(true);
   };
 
   const handleLeaveEvent = async () => {
     try {
-      const eventId = selectedEvent._id;
-      const res = await api.delete(`/api/forfeit-event`, { data: { userId, eventId } });
-      if (res.data?.success) {
-        showSnackbar("You left the event successfully!", "info");
-        setJoinedEvents(prev => prev.filter(j => j.event?._id !== eventId));
-      } else {
-        showSnackbar(res.data?.message || "Error leaving event", "error");
-      }
-    } catch (err) {
-      const msg = err.response?.data?.message || "Error leaving event";
-      showSnackbar(msg, "error");
+      await api.delete(`/api/forfeit-event`, { data: { userId, eventId: selectedEvent._id } });
+      showSnackbar("You left the event", "info");
+      fetchJoinedEvents();
+    } catch {
+      showSnackbar("Error leaving event", "error");
     } finally {
       setOpenLeave(false);
     }
   };
 
-  // -------------------- View Details --------------------
-  const handleViewDetails = (event) => {
-    setSelectedEvent(event);
-    setOpenDetails(true);
+  const handleFileInput = (e) => {
+    const file = e.target.files[0];
+    if (file && file.size > 10 * 1024 * 1024) return showSnackbar("Image too large (max 10MB)", "error");
+    setEditImage(file);
+  };
+
+  const handleChangePage = (event, newPage) => setPage(newPage);
+
+  const handleChangeRowsPerPage = (event) => {
+    setRowsPerPage(parseInt(event.target.value, 10));
+    setPage(0);
   };
 
   return (
-    <Box className="fade-in">
-      <Typography variant="h5" gutterBottom>Events</Typography>
-      <Stack direction="row" spacing={2} sx={{ mb: 3 }}>
-        <Button variant={eventView === "hosted" ? "contained" : "outlined"} onClick={() => setEventView("hosted")}>Hosted</Button>
-        <Button variant={eventView === "participated" ? "contained" : "outlined"} onClick={() => setEventView("participated")}>Participated</Button>
-      </Stack>
+    <Box>
+      <Typography variant="h4" gutterBottom sx={{ fontWeight: 600, mb: 3 }}>
+        Your Events
+      </Typography>
 
-      {loading && <CircularProgress />}
+      <Tabs value={eventView} onChange={(_, newValue) => setEventView(newValue)} sx={{ mb: 4 }}>
+        <Tab label="Hosted" />
+        <Tab label="Participated" />
+      </Tabs>
+
+      {loading && <CircularProgress sx={{ display: 'block', mx: 'auto', my: 4 }} />}
 
       {!loading && list.length > 0 && (
-        <EventsTable
-          events={list}
-          type={eventView}
-          onEdit={handleEditOpen}
-          onDelete={(e) => { setSelectedEvent(e); setOpenDelete(true); }}
-          onLeave={confirmLeaveEvent}
-          onViewDetails={handleViewDetails}
-        />
+        <>
+          <TableContainer component={Paper} sx={{ mb: 2 }}>
+            <Table>
+              <TableHead>
+                <TableRow>
+                  <TableCell>Name</TableCell>
+                  <TableCell>Code</TableCell>
+                  <TableCell>Category</TableCell>
+                  <TableCell>Date</TableCell>
+                  <TableCell>Location</TableCell>
+                  <TableCell>Participants</TableCell>
+                  <TableCell>Image</TableCell>
+                  <TableCell>Status</TableCell>
+                  <TableCell>Actions</TableCell>
+                </TableRow>
+              </TableHead>
+              <TableBody>
+                {paginatedList.map((e) => (
+                  <TableRow key={e._id} sx={{ opacity: e.isDisabled ? 0.6 : 1 }}>
+                    <TableCell>{e.name}</TableCell>
+                    <TableCell><Chip label={e.code} size="small" variant="outlined" color="primary" /></TableCell>
+                    <TableCell><Chip label={e.category} size="small" color="secondary" /></TableCell>
+                    <TableCell>{format(new Date(e.date), 'MMM dd, yyyy')}</TableCell>
+                    <TableCell sx={{ maxWidth: 120, overflow: 'hidden' }}>{e.location}</TableCell>
+                    <TableCell>
+                      <Box sx={{ minWidth: 80 }}>
+                        <LinearProgress
+                          variant="determinate"
+                          value={Math.min((e.currentParticipants / e.maxParticipants) * 100, 100)}
+                          sx={{ height: 4, borderRadius: 2, mb: 0.5 }}
+                        />
+                        <Typography variant="caption">
+                          {e.currentParticipants || 0} / {e.maxParticipants}
+                        </Typography>
+                      </Box>
+                    </TableCell>
+                    <TableCell>
+                      {e.image ? (
+                        <Avatar src={`http://localhost:8000/${e.image}`} sx={{ width: 32, height: 32 }} />
+                      ) : (
+                        <Avatar sx={{ width: 32, height: 32, bgcolor: 'grey.300' }} />
+                      )}
+                    </TableCell>
+                    <TableCell>
+                      {e.isDisabled ? (
+                        <Chip size="small" label="Disabled" color="warning" />
+                      ) : e.status ? (
+                        <Chip size="small" label={e.status} color="success" />
+                      ) : null}
+                    </TableCell>
+                    <TableCell>
+                      {isHosted ? (
+                        <>
+                          <IconButton size="small" onClick={() => handleEditOpen(e)} title="Edit">
+                            <EditIcon />
+                          </IconButton>
+                          <IconButton
+                            size="small"
+                            color={e.isDisabled ? "success" : "warning"}
+                            onClick={() => { setSelectedEvent(e); setOpenDisable(true); }}
+                            title={e.isDisabled ? "Enable" : "Disable"}
+                          >
+                            {e.isDisabled ? <EnableIcon /> : <DisableIcon />}
+                          </IconButton>
+                        </>
+                      ) : (
+                        <IconButton
+                          size="small"
+                          color="error"
+                          onClick={() => { setSelectedEvent(e); setOpenLeave(true); }}
+                          title="Leave"
+                        >
+                          <ExitIcon />
+                        </IconButton>
+                      )}
+                    </TableCell>
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
+          </TableContainer>
+          <TablePagination
+            component="div"
+            count={list.length}
+            page={page}
+            onPageChange={handleChangePage}
+            rowsPerPage={rowsPerPage}
+            onRowsPerPageChange={handleChangeRowsPerPage}
+            rowsPerPageOptions={[5, 10, 25]}
+          />
+        </>
       )}
 
       {!loading && list.length === 0 && (
-        <Typography>{eventView === "hosted" ? "No hosted events." : "No participated events."}</Typography>
+        <Box textAlign="center" py={6}>
+          <Typography variant="h6" color="text.secondary" mb={2}>No events found.</Typography>
+          <Button variant="contained" color="primary">{isHosted ? "Create New" : "Join an Event"}</Button>
+        </Box>
       )}
 
-      {/* Edit Dialog */}
-      <Dialog open={openEdit} onClose={() => setOpenEdit(false)} fullWidth maxWidth="sm">
+      <Dialog open={openEdit} onClose={() => setOpenEdit(false)} maxWidth="md" fullWidth>
         <DialogTitle>Edit Event</DialogTitle>
         <DialogContent>
-          <TextField fullWidth label="Name" name="name" value={editData.name} onChange={handleEditChange} margin="normal" />
-          <TextField fullWidth type="date" label="Date" name="date" InputLabelProps={{ shrink: true }} inputProps={{ min: new Date().toISOString().split("T")[0] }} value={editData.date} onChange={handleEditChange} margin="normal" />
-          <TextField fullWidth label="Location" name="location" value={editData.location} onChange={handleEditChange} margin="normal" />
-          <FormControl fullWidth margin="normal">
-            <InputLabel>Category</InputLabel>
-            <Select name="category" value={editData.category} onChange={handleEditChange}>
-              <MenuItem value="Food Donation">Food Donation</MenuItem>
-              <MenuItem value="Tree Planting">Tree Planting</MenuItem>
-              <MenuItem value="Cleaning">Cleaning</MenuItem>
-            </Select>
-          </FormControl>
-          <TextField fullWidth label="Description" name="description" multiline rows={3} value={editData.description} onChange={handleEditChange} margin="normal" />
-
-          <Box
-            sx={{
-              mt: 3, p: 2, border: "2px dashed rgba(0,0,0,0.2)", borderRadius: 2, textAlign: "center", cursor: "pointer",
-              transition: "0.3s", "&:hover": { borderColor: "#1976d2", backgroundColor: "rgba(0,0,0,0.05)" }
-            }}
-            onClick={() => document.getElementById("editImageInput").click()}
-          >
-            <input id="editImageInput" type="file" accept="image/*" style={{ display: "none" }} onChange={handleEditImageChange} />
-            {editImagePreview ? (
-              <img src={editImagePreview} alt="Event" style={{ maxWidth: "100%", maxHeight: "250px", objectFit: "cover", borderRadius: "10px" }} />
-            ) : (
-              <Typography variant="body2" color="textSecondary">Click to upload new image</Typography>
-            )}
-          </Box>
+          <Stack spacing={2} sx={{ mt: 1 }}>
+            <TextField fullWidth label="Name" value={editData.name} onChange={(e) => setEditData({ ...editData, name: e.target.value })} />
+            <Stack direction={{ xs: 'column', sm: 'row' }} spacing={2}>
+              <TextField fullWidth type="date" label="Date" value={editData.date} onChange={(e) => setEditData({ ...editData, date: e.target.value })} InputLabelProps={{ shrink: true }} />
+              <TextField fullWidth label="Location" value={editData.location} onChange={(e) => setEditData({ ...editData, location: e.target.value })} />
+            </Stack>
+            <FormControl fullWidth>
+              <InputLabel>Category</InputLabel>
+              <Select value={editData.category} label="Category" onChange={(e) => setEditData({ ...editData, category: e.target.value })}>
+                <MenuItem value="Food Donation">Food Donation</MenuItem>
+                <MenuItem value="Tree Planting">Tree Planting</MenuItem>
+                <MenuItem value="Cleaning">Cleaning</MenuItem>
+              </Select>
+            </FormControl>
+            <TextField fullWidth multiline rows={3} label="Description" value={editData.description} onChange={(e) => setEditData({ ...editData, description: e.target.value })} />
+            <Button variant="outlined" component="label" startIcon={<CloudUploadIcon />}>
+              Upload Image
+              <input type="file" hidden accept="image/*" onChange={handleFileInput} />
+            </Button>
+          </Stack>
         </DialogContent>
         <DialogActions>
           <Button onClick={() => setOpenEdit(false)}>Cancel</Button>
@@ -267,57 +308,29 @@ const EventHostPart = ({ userId, showSnackbar }) => {
         </DialogActions>
       </Dialog>
 
-      {/* Delete Dialog */}
-      <Dialog open={openDelete} onClose={() => setOpenDelete(false)}>
-        <DialogTitle>Confirm Delete</DialogTitle>
+      <Dialog open={openDisable} onClose={() => setOpenDisable(false)}>
+        <DialogTitle>{selectedEvent?.isDisabled ? "Enable" : "Disable"} Event</DialogTitle>
         <DialogContent>
-          <Typography>Delete <strong>{selectedEvent?.name}</strong>?</Typography>
+          <Typography>Confirm {selectedEvent?.isDisabled ? "enable" : "disable"}?</Typography>
         </DialogContent>
         <DialogActions>
-          <Button onClick={() => setOpenDelete(false)}>Cancel</Button>
-          <Button color="error" variant="contained" onClick={handleDeleteConfirm}>Delete</Button>
+          <Button onClick={() => setOpenDisable(false)}>Cancel</Button>
+          <Button variant="contained" color={selectedEvent?.isDisabled ? "success" : "warning"} onClick={handleToggleDisable}>
+            {selectedEvent?.isDisabled ? "Enable" : "Disable"}
+          </Button>
         </DialogActions>
       </Dialog>
 
-      {/* Leave Dialog */}
       <Dialog open={openLeave} onClose={() => setOpenLeave(false)}>
-        <DialogTitle>Confirm Leave</DialogTitle>
+        <DialogTitle>Leave Event</DialogTitle>
         <DialogContent>
-          <Typography>Are you sure you want to leave <strong>{selectedEvent?.name}</strong>?</Typography>
+          <Typography>Confirm leave <strong>{selectedEvent?.name}</strong>?</Typography>
         </DialogContent>
         <DialogActions>
           <Button onClick={() => setOpenLeave(false)}>Cancel</Button>
           <Button color="error" variant="contained" onClick={handleLeaveEvent}>Leave</Button>
         </DialogActions>
       </Dialog>
-
-      {/* View Details Dialog */}
-      <Dialog open={openDetails} onClose={() => setOpenDetails(false)} fullWidth maxWidth="sm">
-        <DialogTitle>Event Details</DialogTitle>
-        <DialogContent>
-          {selectedEvent && (
-            <>
-              {selectedEvent.image && (
-                <img
-                  src={`http://localhost:8000/${selectedEvent.image}`}
-                  alt={selectedEvent.name}
-                  style={{ width: "100%", maxHeight: 250, objectFit: "cover", borderRadius: 10, marginBottom: 10 }}
-                />
-              )}
-              <Typography><strong>Name:</strong> {selectedEvent.name}</Typography>
-              <Typography><strong>Code:</strong> {selectedEvent.code}</Typography>
-              <Typography><strong>Date:</strong> {new Date(selectedEvent.date).toLocaleDateString()}</Typography>
-              <Typography><strong>Location:</strong> {selectedEvent.location}</Typography>
-              <Typography><strong>Category:</strong> {selectedEvent.category}</Typography>
-              <Typography><strong>Description:</strong> {selectedEvent.description || "None"}</Typography>
-            </>
-          )}
-        </DialogContent>
-        <DialogActions>
-          <Button onClick={() => setOpenDetails(false)}>Close</Button>
-        </DialogActions>
-      </Dialog>
-
     </Box>
   );
 };

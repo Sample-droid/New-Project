@@ -30,8 +30,11 @@ app.use(morgan('dev'));
 app.use(
   cors({
     origin: /http:\/\/localhost:\d+$/,
-    methods: ['GET', 'POST', 'PUT', 'DELETE', 'OPTIONS'],
-    credentials: true
+    
+   methods: ["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
+  allowedHeaders: ["Content-Type", "Authorization"],
+    
+  credentials: true
   })
 );
 
@@ -99,6 +102,7 @@ const PORT = process.env.PORT || 8000;
 
 app.listen(PORT, () => {
   console.log(`🚀 Server running on http://localhost:${PORT}`);
+
 
 
 

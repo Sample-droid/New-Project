@@ -1,51 +1,38 @@
-// Routes/EventJoinRoute.js
 const express = require('express');
 const router = express.Router();
 const EventJoin = require('../Model/EventJoin');
 const Event = require('../Model/Event');
-const User = require('../Model/user'); // ✅ ensure case matches actual filename
+const User = require('../Model/User'); // match your actual filename
 
 // -------------------- JOIN EVENT --------------------
 router.post('/join-event', async (req, res) => {
   try {
     const { userId, eventId } = req.body;
-    console.log("Incoming join request:", { userId, eventId });
-
     if (!userId || !eventId) {
-      return res.status(400).json({
-        success: false,
-        message: 'User ID and Event ID are required',
-      });
+      return res.status(400).json({ success: false, message: 'User ID and Event ID are required' });
     }
 
     const event = await Event.findById(eventId);
-    console.log("Event found:", event ? event.name : "NOT FOUND");
-    if (!event)
-      return res.status(404).json({ success: false, message: 'Event not found' });
+    if (!event) return res.status(404).json({ success: false, message: 'Event not found' });
+    if (event.currentParticipants >= event.maxParticipants) {
+      return res.status(400).json({ success: false, message: 'Event is full' });
+    }
 
     const user = await User.findById(userId);
-    console.log("User found:", user ? user.name : "NOT FOUND");
-    if (!user)
-      return res.status(404).json({ success: false, message: 'User not found' });
+    if (!user) return res.status(404).json({ success: false, message: 'User not found' });
 
     const existingJoin = await EventJoin.findOne({ user: userId, event: eventId });
-    console.log("Existing join:", !!existingJoin);
-    if (existingJoin)
-      return res.status(400).json({
-        success: false,
-        message: 'You have already joined this event',
-      });
+    if (existingJoin) return res.status(400).json({ success: false, message: 'Already joined this event' });
 
     const join = new EventJoin({ user: userId, event: eventId });
     await join.save();
 
-    console.log("Join created successfully:", join);
+    // Increment currentParticipants
+    event.currentParticipants += 1;
+    if (event.status === 'Upcoming' && new Date() >= event.date) event.status = 'Ongoing';
+    await event.save();
 
-    res.status(201).json({
-      success: true,
-      message: 'Successfully joined the event',
-      join,
-    });
+    res.status(201).json({ success: true, message: 'Joined event successfully', join });
   } catch (error) {
     console.error('Join Event Error:', error);
     res.status(500).json({ success: false, message: 'Internal server error' });
@@ -53,41 +40,27 @@ router.post('/join-event', async (req, res) => {
 });
 
 // -------------------- FORFEIT (LEAVE) EVENT --------------------
-// ✅ Must come before any /:param route definitions
 router.delete('/forfeit-event', async (req, res) => {
   try {
-    // Axios sends body in "data" for DELETE requests
     const { userId, eventId } = req.body;
-
     if (!userId || !eventId) {
-      return res.status(400).json({
-        success: false,
-        message: 'User ID and Event ID are required',
-      });
+      return res.status(400).json({ success: false, message: 'User ID and Event ID are required' });
     }
 
     const existingJoin = await EventJoin.findOne({ user: userId, event: eventId });
-    if (!existingJoin) {
-      return res.status(404).json({
-        success: false,
-        message: 'You have not joined this event yet',
-      });
-    }
+    if (!existingJoin) return res.status(404).json({ success: false, message: 'You have not joined this event' });
 
     await EventJoin.deleteOne({ _id: existingJoin._id });
 
-    console.log(`User ${userId} forfeited event ${eventId}`);
+    // Decrement currentParticipants
+    const event = await Event.findById(eventId);
+    if (event && event.currentParticipants > 0) event.currentParticipants -= 1;
+    await event.save();
 
-    res.status(200).json({
-      success: true,
-      message: 'Successfully forfeited from the event',
-    });
+    res.status(200).json({ success: true, message: 'Forfeited event successfully' });
   } catch (error) {
     console.error('Forfeit Event Error:', error);
-    res.status(500).json({
-      success: false,
-      message: 'Internal server error',
-    });
+    res.status(500).json({ success: false, message: 'Internal server error' });
   }
 });
 
@@ -95,23 +68,17 @@ router.delete('/forfeit-event', async (req, res) => {
 router.get('/joined/:userId', async (req, res) => {
   try {
     const { userId } = req.params;
-
     const joinedEvents = await EventJoin.find({ user: userId })
       .populate('event')
       .populate('user', 'username email role');
-
-    res.status(200).json({
-      success: true,
-      message: 'Joined events fetched successfully',
-      joinedEvents,
-    });
+    res.status(200).json({ success: true, message: 'Joined events fetched successfully', joinedEvents });
   } catch (error) {
     console.error('Fetch Joined Events Error:', error);
     res.status(500).json({ success: false, message: 'Internal server error' });
   }
 });
 
-// -------------------- CHECK SPECIFIC JOIN --------------------
+// -------------------- CHECK IF USER JOINED SPECIFIC EVENT --------------------
 router.get('/joined/:userId/:eventId', async (req, res) => {
   try {
     const { userId, eventId } = req.params;

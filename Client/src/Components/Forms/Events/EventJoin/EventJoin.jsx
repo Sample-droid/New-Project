@@ -1,3 +1,4 @@
+// EventJoin.jsx
 import React, { useState, useEffect } from "react";
 import axios from "axios";
 import {
@@ -19,10 +20,7 @@ import {
 import { FilterList, Search } from "@mui/icons-material";
 import { motion } from "framer-motion";
 import "./EventJoin.css";
-
-
-
-import { useAuth } from "../../../Context/AuthContext";   // ✅ USE AUTH CONTEXT
+import { useAuth } from "../../../Context/AuthContext";
 
 const API_BASE_URL = import.meta.env.VITE_API_BASE_URL || "http://localhost:8000";
 
@@ -35,7 +33,7 @@ const DATE_RANGE_DAYS = {
 };
 
 export default function EventJoin() {
-  const { user } = useAuth();  // ✅ Get logged-in user
+  const { user } = useAuth();
   const [events, setEvents] = useState([]);
   const [filteredEvents, setFilteredEvents] = useState([]);
   const [joinedEvents, setJoinedEvents] = useState([]);
@@ -47,18 +45,14 @@ export default function EventJoin() {
   const [loading, setLoading] = useState(true);
   const [selectedCard, setSelectedCard] = useState(null);
 
-  // ===========================
   // Fetch Events
-  // ===========================
   useEffect(() => {
     const fetchEvents = async () => {
       setLoading(true);
       try {
         const res = await axios.get(`${API_BASE_URL}/api/events`);
         if (res.data?.success) {
-          const upcoming = res.data.events.filter(
-            (e) => new Date(e.date) >= new Date()
-          );
+          const upcoming = res.data.events.filter((e) => new Date(e.date) >= new Date());
           setEvents(upcoming);
           setFilteredEvents(upcoming);
         }
@@ -71,13 +65,10 @@ export default function EventJoin() {
     fetchEvents();
   }, []);
 
-  // ===========================
-  // Fetch Joined Events (AFTER user loads)
-  // ===========================
+  // Fetch Joined Events
   useEffect(() => {
     if (!user) return;
-
-    const uid = user._id || user.id; // 🔥 Accept both formats
+    const uid = user._id || user.id;
     if (!uid) return;
 
     const fetchJoined = async () => {
@@ -90,13 +81,10 @@ export default function EventJoin() {
         console.error("Error fetching joined events", err);
       }
     };
-
     fetchJoined();
   }, [user]);
 
-  // ===========================
   // Search by Code
-  // ===========================
   const handleSearch = async () => {
     if (!searchTerm.trim()) {
       return setSnackbar({ open: true, message: "Enter an event code", severity: "warning" });
@@ -116,9 +104,7 @@ export default function EventJoin() {
     }
   };
 
-  // ===========================
   // Filters
-  // ===========================
   const handleFilter = (category, dateRange) => {
     let filtered = [...events];
     const now = new Date();
@@ -144,27 +130,23 @@ export default function EventJoin() {
     setSnackbar({ open: true, message: "Filters cleared", severity: "info" });
   };
 
-  // ===========================
-  // JOIN EVENT
-  // ===========================
+  // Join Event
   const handleJoinEvent = async (eventId) => {
     if (!user) {
-      return setSnackbar({
-        open: true,
-        message: "Please sign in to join events",
-        severity: "warning",
-      });
+      return setSnackbar({ open: true, message: "Please sign in to join events", severity: "warning" });
     }
 
-    const userId = user._id || user.id;  // 🔥 FIX: unified user ID
+    const userId = user._id || user.id;
 
     try {
-      const res = await axios.post(`${API_BASE_URL}/api/join-event`, {
-        userId,
-        eventId,
-      });
+      const res = await axios.post(`${API_BASE_URL}/api/join-event`, { userId, eventId });
       if (res.data?.success) {
         setJoinedEvents((prev) => [...prev, eventId]);
+        setFilteredEvents((prev) =>
+          prev.map((e) =>
+            e._id === eventId ? { ...e, currentParticipants: e.currentParticipants + 1 } : e
+          )
+        );
         setSnackbar({ open: true, message: "Joined successfully!", severity: "success" });
       }
     } catch (err) {
@@ -176,9 +158,7 @@ export default function EventJoin() {
     }
   };
 
-  // ===========================
-  // UI Interactions
-  // ===========================
+  // UI
   const handleCardClick = (id) => setSelectedCard((prev) => (prev === id ? null : id));
   const handleSnackbarClose = () => setSnackbar({ ...snackbar, open: false });
   const openMenu = (e) => setAnchorEl(e.currentTarget);
@@ -211,37 +191,29 @@ export default function EventJoin() {
         <Menu anchorEl={anchorEl} open={Boolean(anchorEl)} onClose={closeMenu}>
           <Typography sx={{ px: 2, py: 1, fontWeight: "bold" }}>Filter by Category</Typography>
           {["Food Donation", "Tree Planting", "Cleaning"].map((cat) => (
-            <MenuItem key={cat} onClick={() => handleFilter(cat, filterDateRange)}>
-              {cat}
-            </MenuItem>
+            <MenuItem key={cat} onClick={() => handleFilter(cat, filterDateRange)}>{cat}</MenuItem>
           ))}
 
           <Typography sx={{ px: 2, py: 1, fontWeight: "bold" }}>Filter by Date Range</Typography>
           {Object.keys(DATE_RANGE_DAYS).map((range) => (
-            <MenuItem key={range} onClick={() => handleFilter(filterCategory, range)}>
-              {range}
-            </MenuItem>
+            <MenuItem key={range} onClick={() => handleFilter(filterCategory, range)}>{range}</MenuItem>
           ))}
 
-          <MenuItem onClick={handleClearFilter} sx={{ color: "red", fontWeight: "bold" }}>
-            Clear Filters
-          </MenuItem>
+          <MenuItem onClick={handleClearFilter} sx={{ color: "red", fontWeight: "bold" }}>Clear Filters</MenuItem>
         </Menu>
       </Box>
 
       {/* Event Cards */}
       <Grid container spacing={3}>
         {loading ? (
-          <Typography align="center" sx={{ width: "100%", mt: 4 }}>
-            Loading events...
-          </Typography>
+          <Typography align="center" sx={{ width: "100%", mt: 4 }}>Loading events...</Typography>
         ) : filteredEvents.length ? (
           filteredEvents.map((event) => {
             const isJoined = joinedEvents.includes(event._id);
+            const isFull = event.currentParticipants >= event.maxParticipants;
             const imageUrl = event.image
               ? `${API_BASE_URL.replace(/\/$/, "")}/${event.image.replace(/^\/+/, "")}?t=${Date.now()}`
               : "";
-
             const isOpen = selectedCard === event._id;
 
             return (
@@ -249,53 +221,36 @@ export default function EventJoin() {
                 <motion.div layout whileHover={{ scale: 1.01 }}>
                   <Card className={`event-card ${isOpen ? "selected" : ""}`} onClick={() => handleCardClick(event._id)}>
                     <div className="event-image-wrap">
-                      {imageUrl ? (
-                        <img
-                          src={imageUrl}
-                          alt={event.name}
-                          className="event-image"
-                          loading="lazy"
-                          style={{
-                            width: "100%",
-                            height: "200px",
-                            objectFit: "cover",
-                            borderRadius: "12px 12px 0 0",
-                            backgroundColor: "#f0f0f0",
-                          }}
-                        />
-                      ) : (
-                        <div className="event-image-placeholder">No Image</div>
-                      )}
+                      {imageUrl ? <img src={imageUrl} alt={event.name} className="event-image" style={{ width: "100%", height: "200px", objectFit: "cover", borderRadius: "12px 12px 0 0", backgroundColor: "#f0f0f0" }} />
+                      : <div className="event-image-placeholder">No Image</div>}
                     </div>
 
                     <CardContent>
                       <Typography variant="h6">{event.name}</Typography>
                       <Typography variant="caption"><b>Code:</b> {event.code}</Typography><br/>
                       <Typography variant="caption"><b>Category:</b> {event.category}</Typography><br/>
-                      <Typography variant="caption"><b>Date:</b> {new Date(event.date).toLocaleDateString()}</Typography>
+                      <Typography variant="caption"><b>Date:</b> {new Date(event.date).toLocaleDateString()}</Typography><br/>
+                      <Typography variant="caption"><b>Participants:</b> {event.currentParticipants} / {event.maxParticipants}</Typography>
                     </CardContent>
 
-                    {/* OVERLAY DETAILS */}
                     <div className={`details-overlay ${isOpen ? "open" : ""}`} onClick={(e) => e.stopPropagation()}>
                       <div className="details-inner">
-                        <Typography variant="h6" sx={{ fontWeight: 700 }}>
-                          {event.name}
-                        </Typography>
-
+                        <Typography variant="h6" sx={{ fontWeight: 700 }}>{event.name}</Typography>
                         <Typography><b>Code:</b> {event.code}</Typography>
                         <Typography><b>Category:</b> {event.category}</Typography>
                         <Typography><b>Date:</b> {new Date(event.date).toLocaleDateString()}</Typography>
                         <Typography sx={{ mt: 1 }}><b>Location:</b> {event.location}</Typography>
                         <Typography sx={{ mt: 1 }}>{event.description}</Typography>
+                        <Typography sx={{ mt: 1 }}><b>Participants:</b> {event.currentParticipants} / {event.maxParticipants}</Typography>
 
                         <Box textAlign="center" sx={{ mt: 2 }}>
                           <Button
                             variant={isJoined ? "contained" : "outlined"}
                             color={isJoined ? "success" : "primary"}
-                            disabled={isJoined}
+                            disabled={isJoined || isFull}
                             onClick={() => handleJoinEvent(event._id)}
                           >
-                            {isJoined ? "Joined" : "Join Event"}
+                            {isJoined ? "Joined" : isFull ? "Full" : "Join Event"}
                           </Button>
                         </Box>
                       </div>
@@ -306,26 +261,17 @@ export default function EventJoin() {
             );
           })
         ) : (
-          <Typography variant="body1" align="center" sx={{ width: "100%", mt: 4 }}>
-            No events found.
-          </Typography>
+          <Typography variant="body1" align="center" sx={{ width: "100%", mt: 4 }}>No events found.</Typography>
         )}
       </Grid>
 
       {/* Snackbar */}
-      <Snackbar
-        open={snackbar.open}
-        autoHideDuration={2500}
-        onClose={handleSnackbarClose}
-        anchorOrigin={{ vertical: "bottom", horizontal: "center" }}
-      >
+      <Snackbar open={snackbar.open} autoHideDuration={2500} onClose={handleSnackbarClose} anchorOrigin={{ vertical: "bottom", horizontal: "center" }}>
         <Alert onClose={handleSnackbarClose} severity={snackbar.severity} sx={{ width: "100%" }}>
           {snackbar.message}
         </Alert>
       </Snackbar>
     </Container>
   );
-
-
 
 }
